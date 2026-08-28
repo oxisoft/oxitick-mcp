@@ -3,6 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    # Tags too, or the publish job below can never run: a tag push is not a
+    # branch push, so `branches:` alone filtered out the only event that was
+    # ever supposed to reach it.
+    tags: ["v*"]
   pull_request:
 
 jobs:

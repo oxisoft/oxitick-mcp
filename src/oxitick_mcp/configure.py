@@ -360,7 +360,8 @@ def run_setup(argv: list[str]) -> int:
         "=================",
         "",
         "Connects an AI assistant to your own OxiTick server.",
-        "You need an app token: in OxiTick, Settings > Security > App tokens.",
+        "You need an app token: in OxiTick, Settings > Accounts >",
+        "your account > App tokens.",
         "",
     )
 

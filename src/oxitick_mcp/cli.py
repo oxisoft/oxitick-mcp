@@ -26,7 +26,7 @@ USAGE = """oxitick-mcp — MCP server for OxiTick
 
 Configuration, when running the server:
   OXITICK_SERVER_URL       Your OxiTick server, e.g. https://oxitick.example.com
-  OXITICK_TOKEN            An app token, from Settings > Security in the app
+  OXITICK_TOKEN            An app token, from Settings > Accounts in the app
   OXITICK_READ_ONLY=1      Refuse every write on this connection
   OXITICK_ALLOW_INSECURE=1 Permit plain HTTP to a non-local host
   OXITICK_TIMEOUT          Request timeout in seconds, default 30

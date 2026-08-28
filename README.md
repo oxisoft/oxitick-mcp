@@ -1,8 +1,9 @@
 # OxiTick MCP
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
-**[OxiTick](https://oxitick.com)** — a private, offline-first app for personal
-and collaborative to-do lists and notes.
+**[OxiTick](https://oxitick.com)** — a privacy-first app for personal and
+collaborative to-do lists and notes. Your tasks live on your own devices and
+sync only through a server you run yourself.
 
 Point an AI assistant at it and it can answer "what's due today?", add tasks,
 tick them off, and search your notes — against **your own server**, with a
@@ -19,8 +20,9 @@ client that speaks MCP over stdio. (Not ChatGPT — see below for why.)
 
 ## Setup
 
-**1. Create an app token.** In the OxiTick app: **Settings → Security → App
-tokens → New token**. Choose what it may do (read, read and write, or also
+**1. Create an app token.** In the OxiTick app: **Settings → Accounts → your
+account → App tokens → New token** (on the web client, **Settings → Account →
+App tokens**). Choose what it may do (read, read and write, or also
 delete), enter your account password, and copy the token — it is shown once.
 
 **2. Connect your assistant.**
