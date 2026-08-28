@@ -9,8 +9,9 @@ Point an AI assistant at it and it can answer "what's due today?", add tasks,
 tick them off, and search your notes — against **your own server**, with a
 credential you create and can revoke in one tap.
 
-Works with **Claude Desktop**, **Claude Code**, **Gemini CLI**, and any other
-client that speaks MCP over stdio. (Not ChatGPT — see below for why.)
+Works with **Claude Desktop**, **Claude Code**, **Gemini CLI**,
+**Antigravity**, and any other client that speaks MCP over stdio.
+(Not ChatGPT — see below for why.)
 
 - **OxiTick:** <https://oxitick.com>
 - **Server image:** <https://hub.docker.com/r/oxisoft/oxitick>
@@ -121,6 +122,24 @@ Restart `gemini` afterwards. Two Gemini-specific things to know:
 - **Stdio servers only connect in a trusted folder.** If the tools show as
   *Disconnected*, trust the directory you are working in.
 - Use `/mcp` inside Gemini CLI to list what it discovered.
+
+### Antigravity — by hand
+
+Antigravity's CLI owns its own config, so ask it rather than editing a file:
+
+```
+agy mcp add \
+  --env OXITICK_SERVER_URL=https://your-oxitick-server \
+  --env OXITICK_TOKEN=oxt_... \
+  oxitick -- uvx oxitick-mcp
+```
+
+The flags must come **before** the server name — `agy` rejects one placed
+after it. Check the result with `agy mcp list`, and restart any open session.
+
+Antigravity shares the `~/.gemini` directory with Gemini CLI but keeps its MCP
+servers in `~/.gemini/config/mcp_config.json`, not `settings.json`. The two are
+separate: configuring one does not configure the other.
 
 ### Other clients
 

@@ -34,6 +34,8 @@ from .config import ConfigError, load
 
 PACKAGE_COMMAND = "uvx"
 PACKAGE_ARGS = ["oxitick-mcp"]
+# The name every client files this server under.
+SERVER_KEY = "oxitick"
 
 
 # --- what we can configure ---------------------------------------------------
@@ -48,7 +50,16 @@ class Target:
     # "json" writes a config file; "command" runs the client's own CLI.
     kind: str
     path: Path | None = None
+    # The client's CLI up to but not including the server name, e.g.
+    # ["claude", "mcp", "add"]. The name and the --env flags are placed around
+    # it by [build_command].
     command: list[str] = field(default_factory=list)
+    # Where the --env flags go relative to the server name. The two clients
+    # disagree and both are strict about it: Antigravity rejects a flag that
+    # comes after the name, while Claude Code's --env swallows the name as
+    # another KEY=value if it comes before. There is no ordering that works
+    # for both, so each says which it wants.
+    flags_before_name: bool = False
     # Notes shown after a successful setup.
     notes: tuple[str, ...] = ()
 
@@ -122,12 +133,15 @@ def detect_targets() -> list[Target]:
                 key="claude-code",
                 label="Claude Code",
                 kind="command",
-                command=["claude", "mcp", "add", "oxitick"],
+                command=["claude", "mcp", "add"],
             )
         )
 
     settings = gemini_path()
-    if shutil.which("gemini") or settings.parent.is_dir():
+    # Not `settings.parent.is_dir()` any more: Antigravity keeps its own state
+    # under ~/.gemini, so the directory existing stopped meaning Gemini CLI is
+    # installed, and offering it wrote a file nothing would read.
+    if shutil.which("gemini") or settings.exists():
         targets.append(
             Target(
                 key="gemini-cli",
@@ -140,6 +154,22 @@ def detect_targets() -> list[Target]:
                     "tools show as Disconnected, that is usually why.",
                     'You can replace the token with "$OXITICK_TOKEN" and export it in '
                     "your shell instead; Gemini CLI expands $VAR_NAME in env.",
+                ),
+            )
+        )
+
+    if shutil.which("agy"):
+        targets.append(
+            Target(
+                key="antigravity",
+                label="Antigravity",
+                kind="command",
+                command=["agy", "mcp", "add"],
+                flags_before_name=True,
+                notes=(
+                    "Run `agy mcp list` to check it, and restart any open agy session.",
+                    "Antigravity shares ~/.gemini with Gemini CLI but keeps MCP servers "
+                    "in its own file, so configuring one does not configure the other.",
                 ),
             )
         )
@@ -171,14 +201,14 @@ def merge_config(existing: dict[str, Any], server_url: str, token: str) -> dict[
     """
     merged = dict(existing)
     servers = dict(merged.get("mcpServers") or {})
-    servers["oxitick"] = server_entry(server_url, token)
+    servers[SERVER_KEY] = server_entry(server_url, token)
     merged["mcpServers"] = servers
     return merged
 
 
 def render_block(server_url: str, token: str) -> str:
     """What to paste, when we are not writing the file ourselves."""
-    return json.dumps({"mcpServers": {"oxitick": server_entry(server_url, token)}}, indent=2)
+    return json.dumps({"mcpServers": {SERVER_KEY: server_entry(server_url, token)}}, indent=2)
 
 
 class ConfigUnreadable(Exception):
@@ -277,7 +307,7 @@ def guide(target: Target, server_url: str, token: str) -> None:
     say("")
     if target.kind == "command":
         say(f"  To set up {target.label}, run:", "")
-        say("    " + command_line(server_url, token), "")
+        say("    " + command_line(target, server_url, token), "")
         return
 
     assert target.path is not None
@@ -292,28 +322,35 @@ def guide(target: Target, server_url: str, token: str) -> None:
     say("")
 
 
-def command_line(server_url: str, token: str) -> str:
-    return (
-        "claude mcp add oxitick"
-        f" --env OXITICK_SERVER_URL={server_url}"
-        " --env OXITICK_TOKEN=<your token>"
-        f" -- {PACKAGE_COMMAND} {' '.join(PACKAGE_ARGS)}"
-    )
+def build_command(target: Target, server_url: str, token: str) -> list[str]:
+    """The client's own CLI call that registers this server.
+
+    Running the client's command rather than writing its file is what keeps
+    this working when a client moves its config: Antigravity had already
+    migrated its MCP servers out of ~/.gemini/settings.json and into
+    ~/.gemini/config/mcp_config.json, and a hand-written file would have gone
+    to the old place.
+    """
+    env = [
+        "--env",
+        f"OXITICK_SERVER_URL={server_url}",
+        "--env",
+        f"OXITICK_TOKEN={token}",
+    ]
+    name = [SERVER_KEY]
+    head = [*env, *name] if target.flags_before_name else [*name, *env]
+    return [*target.command, *head, "--", PACKAGE_COMMAND, *PACKAGE_ARGS]
+
+
+def command_line(target: Target, server_url: str, token: str) -> str:
+    """The same call, written out for someone typing it themselves."""
+    return " ".join(build_command(target, server_url, "<your token>"))
 
 
 def apply_to(target: Target, server_url: str, token: str) -> bool:
     """Configure one client, having been given permission. True if it worked."""
     if target.kind == "command":
-        command = [
-            *target.command,
-            "--env",
-            f"OXITICK_SERVER_URL={server_url}",
-            "--env",
-            f"OXITICK_TOKEN={token}",
-            "--",
-            PACKAGE_COMMAND,
-            *PACKAGE_ARGS,
-        ]
+        command = build_command(target, server_url, token)
         try:
             result = subprocess.run(command, check=False, capture_output=True, text=True)
         except OSError as error:

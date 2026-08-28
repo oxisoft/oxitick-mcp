@@ -14,7 +14,10 @@ import pytest
 
 from oxitick_mcp.configure import (
     ConfigUnreadable,
+    Target,
+    build_command,
     claude_desktop_path,
+    command_line,
     merge_config,
     read_config,
     render_block,
@@ -156,3 +159,56 @@ class TestClaudeDesktopPath:
             "Windows", {"LOCALAPPDATA": str(local), "APPDATA": str(appdata)}, tmp_path
         )
         assert path == store / "claude_desktop_config.json"
+
+
+# --- command targets ---------------------------------------------------------
+#
+# Two clients, two incompatible argument orders, and both fail quietly-ish:
+# Antigravity rejects a flag after the server name, and Claude Code's --env
+# reads the name as another KEY=value when it comes first. Neither is caught by
+# anything else here, so the order is pinned.
+
+
+def _target(command: list[str], *, flags_before_name: bool) -> Target:
+    return Target(
+        key="t",
+        label="T",
+        kind="command",
+        command=command,
+        flags_before_name=flags_before_name,
+    )
+
+
+def test_claude_code_takes_the_server_name_before_the_flags():
+    command = build_command(
+        _target(["claude", "mcp", "add"], flags_before_name=False),
+        "https://oxitick.example.com",
+        "oxt_x",
+    )
+
+    assert command[:4] == ["claude", "mcp", "add", "oxitick"]
+    assert command[-3:] == ["--", "uvx", "oxitick-mcp"]
+
+
+def test_antigravity_takes_the_flags_before_the_server_name():
+    command = build_command(
+        _target(["agy", "mcp", "add"], flags_before_name=True),
+        "https://oxitick.example.com",
+        "oxt_x",
+    )
+
+    assert command[:3] == ["agy", "mcp", "add"]
+    assert command.index("--env") < command.index("oxitick")
+    assert command[-3:] == ["--", "uvx", "oxitick-mcp"]
+
+
+def test_the_written_out_command_never_contains_the_real_token():
+    """It is printed to a terminal and copied into chat logs and bug reports."""
+    line = command_line(
+        _target(["agy", "mcp", "add"], flags_before_name=True),
+        "https://oxitick.example.com",
+        "oxt_the_real_secret",
+    )
+
+    assert "oxt_the_real_secret" not in line
+    assert "<your token>" in line
