@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "oxitick-mcp"
+# Single-sourced from the package, so the wire version an MCP client is told
+# and the version on PyPI cannot drift apart.
+dynamic = ["version"]
+description = "MCP server for OxiTick — let an AI assistant read and update your own tasks"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "OxiSoft" }]
+keywords = ["mcp", "oxitick", "todo", "tasks", "model-context-protocol"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "mcp>=1.2.0",
+    "httpx>=0.27",
+]
+
+[project.urls]
+Homepage = "https://oxitick.com"
+Documentation = "https://github.com/oxisoft/oxitick"
+Source = "https://github.com/oxisoft/oxitick-mcp"
+"Docker Hub" = "https://hub.docker.com/r/oxisoft/oxitick"
+
+[project.scripts]
+oxitick-mcp = "oxitick_mcp.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+
+[tool.hatch.version]
+path = "src/oxitick_mcp/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/oxitick_mcp"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

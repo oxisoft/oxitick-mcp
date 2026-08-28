@@ -1,0 +1,211 @@
+"""The MCP server itself: stdio in, tool calls out."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import mcp.server.stdio
+from mcp.server import NotificationOptions, Server
+from mcp.server.models import InitializationOptions
+from mcp.types import TextContent, Tool
+
+from . import __version__
+from .client import Client, OxiTickError
+from .config import Config, ConfigError, load
+from .tools import tools_for_scope
+
+SERVER_NAME = "oxitick"
+# What the MCP handshake reports. Taken from the package rather than repeated,
+# because a hand-maintained copy drifts and then a client's logs disagree with
+# what is actually installed.
+SERVER_VERSION = __version__
+
+
+async def _detect_scope(client: Client) -> str:
+    """Ask the server what this token may do.
+
+    A token can read its own capabilities from /personal/me. That endpoint
+    exists precisely so a client does not have to find out by attempting
+    things: the only probe for delete access would be a deletion, and a probe
+    for write access has to be carefully built to be harmless.
+
+    Anything unexpected — an unreachable server, a revoked token, an older
+    server without the endpoint — falls back to read. Advertising fewer tools
+    than the token has is a much smaller failure than advertising more, and the
+    first real call will report the actual problem properly.
+    """
+    try:
+        info = await client.token_info()
+    except OxiTickError:
+        return "read"
+
+    scope = info.get("scope") if isinstance(info, dict) else None
+    if scope in ("read", "write", "delete"):
+        return scope
+    return "read"
+
+
+def _text(payload: Any) -> list[TextContent]:
+    return [TextContent(type="text", text=json.dumps(payload, indent=2, default=str))]
+
+
+async def _dispatch(client: Client, name: str, arguments: dict[str, Any]) -> Any:
+    match name:
+        case "oxitick_list_lists":
+            return await client.lists(bool(arguments.get("include_archived")))
+
+        case "oxitick_get_list":
+            return await client.get_list(arguments["list_id"])
+
+        case "oxitick_search_items":
+            return await client.search(
+                q=arguments.get("query"),
+                list_id=arguments.get("list_id"),
+                completed=_bool_param(arguments.get("completed")),
+                overdue=_bool_param(arguments.get("overdue")),
+                due_before=arguments.get("due_before"),
+                due_after=arguments.get("due_after"),
+                importance_min=arguments.get("importance_min"),
+                limit=min(int(arguments.get("limit", 25)), 100),
+            )
+
+        case "oxitick_get_item":
+            return await client.get_item(arguments["item_id"])
+
+        case "oxitick_agenda":
+            # Overdue and upcoming are two different questions, so they are two
+            # reads presented together rather than one query with a clever
+            # window that answers neither well.
+            days = int(arguments.get("days_ahead", 1))
+            horizon = (datetime.now(UTC) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            overdue = await client.search(overdue="true", limit=50)
+            upcoming = await client.search(due_before=horizon, completed="false", limit=50)
+            return {
+                "overdue": overdue.get("items", []),
+                "due_soon": upcoming.get("items", []),
+                "days_ahead": days,
+            }
+
+        case "oxitick_create_item":
+            return await client.create_item(
+                arguments["list_id"],
+                title=arguments["title"],
+                content=arguments.get("content"),
+                note_type=arguments.get("note_type"),
+                importance=arguments.get("importance"),
+                due_at=arguments.get("due_at"),
+            )
+
+        case "oxitick_update_item":
+            return await client.update_item(
+                arguments["item_id"],
+                title=arguments.get("title"),
+                content=arguments.get("content"),
+                importance=arguments.get("importance"),
+                due_at=arguments.get("due_at"),
+                is_pinned=arguments.get("is_pinned"),
+                list_id=arguments.get("list_id"),
+            )
+
+        case "oxitick_complete_item":
+            return await client.set_item_completion(
+                arguments["item_id"], bool(arguments.get("completed", True))
+            )
+
+        case "oxitick_complete_items":
+            return await client.set_items_completion(
+                list(arguments["item_ids"]), bool(arguments.get("completed", True))
+            )
+
+        case "oxitick_add_subitem":
+            return await client.create_subitem(arguments["item_id"], arguments["title"])
+
+        case "oxitick_complete_subitem":
+            return await client.set_subitem_completion(
+                arguments["subitem_id"], bool(arguments.get("completed", True))
+            )
+
+        case "oxitick_delete_item":
+            return await client.delete_item(arguments["item_id"])
+
+    raise OxiTickError(f"Unknown tool {name!r}.")
+
+
+def _bool_param(value: Any) -> str | None:
+    """Booleans reach the API as query strings, and omitting one means "either"."""
+    if value is None:
+        return None
+    return "true" if value else "false"
+
+
+def build_server(config: Config, client: Client, tools: list[Tool]) -> Server:
+    server = Server(SERVER_NAME)
+
+    @server.list_tools()
+    async def list_tools() -> list[Tool]:
+        return tools
+
+    @server.call_tool()
+    async def call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent]:
+        try:
+            return _text(await _dispatch(client, name, arguments or {}))
+        except OxiTickError as error:
+            # Returned as content rather than raised: a model that is told what
+            # went wrong and what would fix it can act on it, whereas a protocol
+            # error is usually just abandoned.
+            return [TextContent(type="text", text=str(error))]
+        except KeyError as missing:
+            return [TextContent(type="text", text=f"Missing required argument: {missing}")]
+
+    return server
+
+
+async def run() -> None:
+    try:
+        config = load()
+    except ConfigError as error:
+        # stderr, because stdout is the protocol channel: anything written there
+        # that is not a message corrupts the session.
+        print(f"oxitick-mcp: {error}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+    client = Client(config)
+    try:
+        scope = "read" if config.read_only else await _detect_scope(client)
+        tools = tools_for_scope(scope, read_only=config.read_only)
+        print(
+            f"oxitick-mcp: connected to {config.server_url} ({scope} access, {len(tools)} tools)",
+            file=sys.stderr,
+        )
+
+        server = build_server(config, client, tools)
+        async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
+            await server.run(
+                read_stream,
+                write_stream,
+                InitializationOptions(
+                    server_name=SERVER_NAME,
+                    server_version=SERVER_VERSION,
+                    capabilities=server.get_capabilities(
+                        notification_options=NotificationOptions(),
+                        experimental_capabilities={},
+                    ),
+                ),
+            )
+    finally:
+        await client.aclose()
+
+
+def main() -> None:
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
