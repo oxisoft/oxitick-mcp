@@ -73,7 +73,7 @@ def load(env: dict[str, str] | None = None) -> Config:
     if not token:
         raise ConfigError(
             "OXITICK_TOKEN is not set. Create one in the OxiTick app under "
-            "Settings, Security, App tokens."
+            "Settings, Accounts, your account, App tokens."
         )
     if not token.startswith(TOKEN_PREFIX):
         # Caught here rather than as a 401 later: the usual cause is pasting an
@@ -82,7 +82,8 @@ def load(env: dict[str, str] | None = None) -> Config:
         raise ConfigError(
             f"OXITICK_TOKEN does not look like an app token — it should start "
             f"with {TOKEN_PREFIX!r}. Create one in the OxiTick app under "
-            "Settings, Security, App tokens. It is not your account password."
+            "Settings, Accounts, your account, App tokens. It is not your "
+            "account password."
         )
 
     read_only = environ.get("OXITICK_READ_ONLY", "").lower() in ("1", "true", "yes")

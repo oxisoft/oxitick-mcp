@@ -113,7 +113,7 @@ class Client:
         if status == 401:
             return OxiTickError(
                 "The OxiTick app token is not valid — it may have been revoked. "
-                "A new one can be created in OxiTick under Settings, Security.",
+                "A new one can be created in OxiTick under Settings, Accounts.",
                 status,
             )
         if status == 403:
