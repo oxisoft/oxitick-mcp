@@ -62,7 +62,7 @@ async def _dispatch(client: Client, name: str, arguments: dict[str, Any]) -> Any
             return await client.get_list(arguments["list_id"])
 
         case "oxitick_search_items":
-            return await client.search(
+            result = await client.search(
                 q=arguments.get("query"),
                 list_id=arguments.get("list_id"),
                 completed=_bool_param(arguments.get("completed")),
@@ -72,6 +72,7 @@ async def _dispatch(client: Client, name: str, arguments: dict[str, Any]) -> Any
                 importance_min=arguments.get("importance_min"),
                 limit=min(int(arguments.get("limit", 25)), 100),
             )
+            return _filter_by_tag(result, arguments.get("tag"))
 
         case "oxitick_get_item":
             return await client.get_item(arguments["item_id"])
@@ -132,7 +133,47 @@ async def _dispatch(client: Client, name: str, arguments: dict[str, Any]) -> Any
         case "oxitick_delete_item":
             return await client.delete_item(arguments["item_id"])
 
+        case "oxitick_list_tags":
+            return await client.tags(arguments.get("list_id"))
+
+        case "oxitick_tag_item":
+            return await client.tag_item(
+                arguments["item_id"],
+                tag_id=arguments.get("tag_id"),
+                name=arguments.get("name"),
+            )
+
+        case "oxitick_untag_item":
+            return await client.untag_item(arguments["item_id"], arguments["tag_id"])
+
     raise OxiTickError(f"Unknown tool {name!r}.")
+
+
+def _fold(name: str) -> str:
+    """The server's comparison form of a tag name: trimmed, inner whitespace
+    collapsed, lower case. Kept identical so a filter here agrees with a match
+    there."""
+    return " ".join(name.split()).lower()
+
+
+def _filter_by_tag(page: Any, tag: str | None) -> Any:
+    """Narrow a search page to tasks carrying [tag].
+
+    Done on the client, on the page the server returned: the personal API has
+    no tag filter (a read the server does not express), and a page is at most
+    100 rows. The total is left as the server's — it counts the unfiltered
+    page — and a `tag_filtered` count is added so a reader can tell the two
+    apart.
+    """
+    if not tag or not isinstance(page, dict):
+        return page
+    wanted = _fold(tag)
+    items = [
+        item
+        for item in page.get("items", [])
+        if any(_fold(t) == wanted for t in item.get("tags", []) or [])
+    ]
+    return {**page, "items": items, "tag_filtered": len(items), "tag": tag}
 
 
 def _bool_param(value: Any) -> str | None:

@@ -9,6 +9,10 @@ by a wider scope or worked around by calling the API directly. Deleting a list
 takes every task in it, and the shape of someone's lists is a decision about how
 they organise their life rather than a chore to delegate.
 
+**There is no tool that creates a tag**, either. Existing tags can be put on
+and taken off a task — that is an edit to the task — but what the categories
+are is the user's decision, and a model that can invent them will.
+
 **Every write names one id**, with a single capped exception. There is
 deliberately no "complete everything matching this filter": that shape is how one
 wrong inference becomes a hundred wrong rows, whereas an explicit id list keeps a
@@ -33,6 +37,12 @@ SCOPE_ORDER = {"read": 0, "write": 1, "delete": 2}
 _LIST_NOTE = (
     "Lists cannot be created, renamed, archived or deleted from here — that is "
     "deliberate, not a missing feature. Ask the person to do it in the OxiTick app."
+)
+
+_TAG_NOTE = (
+    "Tags cannot be created, renamed, recoloured or deleted from here — only tags "
+    "the person already made in the OxiTick app can be put on or taken off a task. "
+    "If the tag you want does not exist, say so rather than picking a different one."
 )
 
 
@@ -84,6 +94,10 @@ READ_TOOLS: list[Tool] = [
             "properties": {
                 "query": _string("Free text over titles and bodies. At least two characters."),
                 "list_id": _string("Restrict to one list."),
+                "tag": _string(
+                    "Only tasks carrying this tag, by name (case-insensitive). "
+                    "Names come from oxitick_list_tags."
+                ),
                 "completed": {
                     "type": "boolean",
                     "description": "true for done tasks, false for open ones, omit for both.",
@@ -137,6 +151,23 @@ READ_TOOLS: list[Tool] = [
                     "minimum": 0,
                     "maximum": 30,
                 }
+            },
+        },
+    ),
+    Tool(
+        name="oxitick_list_tags",
+        description=(
+            "The user's tags: id, name, colour and scope. A 'global' tag fits any task; "
+            "a 'list' tag fits only tasks in its list_id. Read this before tagging so you "
+            "use a tag that exists, spelled the way the user spelled it. " + _TAG_NOTE
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "list_id": _string(
+                    "Only the tags usable on a task in this list (the global ones plus "
+                    "that list's own)."
+                )
             },
         },
     ),
@@ -252,6 +283,40 @@ WRITE_TOOLS: list[Tool] = [
                 "completed": {"type": "boolean", "description": "Default true."},
             },
             "required": ["subitem_id"],
+        },
+    ),
+    Tool(
+        name="oxitick_tag_item",
+        description=(
+            "Put one existing tag on one task. Name the tag by id (from oxitick_list_tags) "
+            "or by its exact name; matching ignores case and extra spaces. Tagging a task "
+            "that already carries the tag is fine and changes nothing. A tag bound to a "
+            "list only fits tasks in that list. " + _TAG_NOTE
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "item_id": _string("The task's id, from a search in this session."),
+                "tag_id": _string("The tag's id, from oxitick_list_tags."),
+                "name": _string("The tag's name, if you do not have its id."),
+            },
+            "required": ["item_id"],
+        },
+    ),
+    Tool(
+        name="oxitick_untag_item",
+        description=(
+            "Take one tag off one task. The tag itself is untouched and stays available; "
+            "only its link to this task is removed. Untagging a task that does not carry "
+            "the tag is fine and changes nothing."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "item_id": _string("The task's id."),
+                "tag_id": _string("The tag's id, from oxitick_list_tags."),
+            },
+            "required": ["item_id", "tag_id"],
         },
     ),
 ]

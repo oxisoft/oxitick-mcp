@@ -174,6 +174,10 @@ class Client:
     async def get_item(self, item_id: str) -> Any:
         return await self.request("GET", f"/items/{item_id}")
 
+    async def tags(self, list_id: str | None = None) -> Any:
+        """The catalogue. Read-only on the server: nothing here creates a tag."""
+        return await self.request("GET", "/tags", params={"list_id": list_id})
+
     # --- writes --------------------------------------------------------------
 
     async def create_item(self, list_id: str, **fields: Any) -> Any:
@@ -212,6 +216,23 @@ class Client:
 
     async def delete_item(self, item_id: str) -> Any:
         return await self.request("DELETE", f"/items/{item_id}")
+
+    # --- tags ----------------------------------------------------------------
+    # Both are edits to the task and need the write scope. Neither can create a
+    # tag: an unknown name is a 404 from the server, relayed as such.
+
+    async def tag_item(
+        self, item_id: str, *, tag_id: str | None = None, name: str | None = None
+    ) -> Any:
+        body = _present({"tag_id": tag_id, "name": name})
+        if not body:
+            raise OxiTickError("Name the tag — by tag_id or by name.")
+        return await self.request("POST", f"/items/{item_id}/tags", json=body)
+
+    async def untag_item(self, item_id: str, tag_id: str) -> Any:
+        # DELETE on the link, not on the tag. The tag definition has no
+        # delete route on this API at any scope.
+        return await self.request("DELETE", f"/items/{item_id}/tags/{tag_id}")
 
 
 def _flag(value: bool) -> str | None:

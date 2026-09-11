@@ -178,12 +178,13 @@ credential in cleartext on every hop.
 The server registers only the tools your token's scope permits, so a read-only
 token never advertises a write tool.
 
-**Reading** — `oxitick_list_lists`, `oxitick_get_list`, `oxitick_search_items`,
-`oxitick_get_item`, `oxitick_agenda`
+**Reading** — `oxitick_list_lists`, `oxitick_get_list`, `oxitick_search_items`
+(with an optional `tag` filter), `oxitick_get_item`, `oxitick_agenda`,
+`oxitick_list_tags`
 
 **Writing** (`write` scope) — `oxitick_create_item`, `oxitick_update_item`,
 `oxitick_complete_item`, `oxitick_complete_items`, `oxitick_add_subitem`,
-`oxitick_complete_subitem`
+`oxitick_complete_subitem`, `oxitick_tag_item`, `oxitick_untag_item`
 
 **Deleting** (`delete` scope) — `oxitick_delete_item`
 
@@ -192,6 +193,7 @@ token never advertises a write tool.
 | | |
 |---|---|
 | Create, rename, archive or delete a **list** | No tool, and no endpoint behind one |
+| Create, rename, recolour or delete a **tag** | Same: only tags you made in the app can be put on or taken off a task |
 | Delete more than one thing per call | No batch delete at any size |
 | Change things "matching a filter" | Every write names explicit ids |
 | Complete more than 25 tasks at once | Hard cap, server-enforced |
@@ -243,6 +245,10 @@ incompletely. Make a new one in the app.
 **"App tokens are switched off on this server"** — an administrator disabled the
 feature for the whole installation from the admin console. Nothing is wrong with
 your token, and it resumes when they turn it back on.
+
+**"Not found" for a tag that exists** — the server is older than v1.3.7 and has
+no tag routes yet, or the tag is bound to a list hidden from assistants. Tags
+are never created from here; make it in the app first.
 
 **"Not found" for a task you can see in the app** — most often the list is hidden
 from assistants. Check the list editor.
