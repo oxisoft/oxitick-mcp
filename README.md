@@ -165,6 +165,7 @@ than yours. We would rather not recommend that.
 | `OXITICK_READ_ONLY` | no | `1` makes this connection read-only whatever the token allows |
 | `OXITICK_ALLOW_INSECURE` | no | `1` permits plain HTTP to a non-local host — see below |
 | `OXITICK_TIMEOUT` | no | Request timeout in seconds, default 30 |
+| `OXITICK_TZ` | Your IANA zone, e.g. `Europe/Warsaw`. Sent with completions so the server schedules a repeating task's next occurrence on your calendar day. Detected from `TZ` or `/etc/localtime` when unset; server falls back to UTC. |
 
 Plain `http://` is allowed without ceremony to `localhost` and private network
 addresses, which is the normal self-hosted setup. To a public hostname it is

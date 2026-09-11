@@ -189,9 +189,17 @@ class Client:
             raise OxiTickError("Nothing to change — say which field to update.")
         return await self.request("PATCH", f"/items/{item_id}", json=body)
 
+    def _completion_body(self, completed: bool) -> dict[str, Any]:
+        # The zone lets the server put a repeating task's next occurrence on
+        # the user's calendar day, not the server's.
+        body: dict[str, Any] = {"completed": completed}
+        if self._config.timezone:
+            body["tz"] = self._config.timezone
+        return body
+
     async def set_item_completion(self, item_id: str, completed: bool) -> Any:
         return await self.request(
-            "POST", f"/items/{item_id}/completion", json={"completed": completed}
+            "POST", f"/items/{item_id}/completion", json=self._completion_body(completed)
         )
 
     async def set_items_completion(self, ids: list[str], completed: bool) -> Any:
@@ -203,7 +211,7 @@ class Client:
                 "Split it, and check with the user first if this is more than they expected."
             )
         return await self.request(
-            "POST", "/items/completion", json={"ids": ids, "completed": completed}
+            "POST", "/items/completion", json={"ids": ids, **self._completion_body(completed)}
         )
 
     async def create_subitem(self, item_id: str, title: str) -> Any:

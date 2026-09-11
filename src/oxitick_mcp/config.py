@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import ipaddress
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 TOKEN_PREFIX = "oxt_"
 
@@ -25,6 +27,7 @@ class Config:
     token: str
     read_only: bool
     timeout: float
+    timezone: str = ""
 
 
 def _is_local(host: str) -> bool:
@@ -43,6 +46,38 @@ def _is_local(host: str) -> bool:
         return ipaddress.ip_address(host).is_private
     except ValueError:
         return False
+
+
+def _detect_timezone(environ: Mapping[str, str]) -> str:
+    """The IANA zone the user lives in, sent with completions so the server
+    schedules a repeating task's next occurrence on the right calendar day.
+
+    OXITICK_TZ wins; then TZ if it is an IANA name (a POSIX rule string like
+    "CET-1CEST" is not one and is skipped); then the system zone via
+    /etc/localtime when it resolves to a zoneinfo path. Empty means the server
+    falls back to UTC and says so in its reply."""
+    for var in ("OXITICK_TZ", "TZ"):
+        value = environ.get(var, "").strip()
+        if value and "/" in value and not value.startswith(":") and _is_zone(value):
+            return value
+    try:
+        target = os.readlink("/etc/localtime")
+    except OSError:
+        return ""
+    marker = "zoneinfo/"
+    if marker in target:
+        candidate = target.split(marker, 1)[1]
+        if _is_zone(candidate):
+            return candidate
+    return ""
+
+
+def _is_zone(name: str) -> bool:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
 
 
 def load(env: dict[str, str] | None = None) -> Config:
@@ -93,9 +128,12 @@ def load(env: dict[str, str] | None = None) -> Config:
     except ValueError:
         raise ConfigError("OXITICK_TIMEOUT must be a number of seconds") from None
 
+    timezone = _detect_timezone(environ)
+
     return Config(
         server_url=server_url,
         token=token,
         read_only=read_only,
         timeout=timeout,
+        timezone=timezone,
     )

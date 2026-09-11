@@ -30,6 +30,8 @@ Configuration, when running the server:
   OXITICK_READ_ONLY=1      Refuse every write on this connection
   OXITICK_ALLOW_INSECURE=1 Permit plain HTTP to a non-local host
   OXITICK_TIMEOUT          Request timeout in seconds, default 30
+  OXITICK_TZ               Your IANA zone (e.g. Europe/Warsaw) for repeating tasks;
+                           detected from TZ or /etc/localtime when unset
 
 https://github.com/oxisoft/oxitick-mcp
 """

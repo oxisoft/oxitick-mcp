@@ -226,7 +226,13 @@ WRITE_TOOLS: list[Tool] = [
     ),
     Tool(
         name="oxitick_complete_item",
-        description="Mark one task done, or put it back to not done. One task per call.",
+        description=(
+            "Mark one task done, or put it back to not done. One task per call.\n\n"
+            "A repeating task gets its next occurrence created by the server, reported "
+            "under `repeat` (next_id, next_due, created). Tell the user the new due day. "
+            "`created: false` means it already existed or the user had removed it — "
+            "do not create one yourself."
+        ),
         inputSchema={
             "type": "object",
             "properties": {
