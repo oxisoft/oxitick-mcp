@@ -9,9 +9,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import mcp.server.stdio
-from mcp.server import NotificationOptions, Server
-from mcp.server.models import InitializationOptions
-from mcp.types import TextContent, Tool
+from mcp.server import Server
+from mcp.server.context import ServerRequestContext
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+)
 
 from . import __version__
 from .client import Client, OxiTickError
@@ -184,25 +191,31 @@ def _bool_param(value: Any) -> str | None:
 
 
 def build_server(config: Config, client: Client, tools: list[Tool]) -> Server:
-    server = Server(SERVER_NAME)
+    # mcp 2.x: handlers are passed to the constructor (the 1.x @list_tools()
+    # and @call_tool() decorators are gone) and return the result models.
+    async def list_tools(
+        ctx: ServerRequestContext, params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        return ListToolsResult(tools=tools)
 
-    @server.list_tools()
-    async def list_tools() -> list[Tool]:
-        return tools
-
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent]:
+    async def call_tool(ctx: ServerRequestContext, params: CallToolRequestParams) -> CallToolResult:
         try:
-            return _text(await _dispatch(client, name, arguments or {}))
+            content = _text(await _dispatch(client, params.name, params.arguments or {}))
         except OxiTickError as error:
             # Returned as content rather than raised: a model that is told what
             # went wrong and what would fix it can act on it, whereas a protocol
             # error is usually just abandoned.
-            return [TextContent(type="text", text=str(error))]
+            content = [TextContent(type="text", text=str(error))]
         except KeyError as missing:
-            return [TextContent(type="text", text=f"Missing required argument: {missing}")]
+            content = [TextContent(type="text", text=f"Missing required argument: {missing}")]
+        return CallToolResult(content=content)
 
-    return server
+    return Server(
+        SERVER_NAME,
+        version=SERVER_VERSION,
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
 
 
 async def run() -> None:
@@ -225,18 +238,7 @@ async def run() -> None:
 
         server = build_server(config, client, tools)
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
-            await server.run(
-                read_stream,
-                write_stream,
-                InitializationOptions(
-                    server_name=SERVER_NAME,
-                    server_version=SERVER_VERSION,
-                    capabilities=server.get_capabilities(
-                        notification_options=NotificationOptions(),
-                        experimental_capabilities={},
-                    ),
-                ),
-            )
+            await server.run(read_stream, write_stream, server.create_initialization_options())
     finally:
         await client.aclose()
 

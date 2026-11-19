@@ -23,11 +23,9 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    # Capped below 2.0 deliberately. This server is built on the low-level
-    # `Server` and its `@list_tools()` / `@call_tool()` decorators, which 2.0
-    # removed outright — an unbounded requirement let a fresh `uvx` resolve
-    # mcp 2.x and the server died on its first call with an AttributeError.
-    "mcp>=1.2.0,<2",
+    # mcp 2.x: the server uses the constructor-handler low-level API
+    # (on_list_tools / on_call_tool); the 1.x decorators no longer exist.
+    "mcp>=2.3,<3",
     "httpx>=0.27",
 ]
 
