@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
 **[OxiTick](https://oxitick.com)** — a privacy-first app for personal and
-collaborative to-do lists and notes. Your tasks live on your own devices and
+collaborative tasks and notes. Your tasks live on your own devices and
 sync only through a server you run yourself.
 
 Point an AI assistant at it and it can answer "what's due today?", add tasks,
